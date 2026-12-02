@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Little Steps - Uji Coba Fondasi</title>
+  <meta name="theme-color" content="#172554">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --navy: #172554; --blue: #2563EB; --blue-200: #BFDBFE;
+      --pink: #DB2777; --pink-200: #FBCFE8;
+      --bg: #F8FAFC; --border: #E2E8F0; --ink: #111827; --slate: #64748B;
+      --ok: #16A34A; --warn: #D97706; --bad: #DC2626;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Plus Jakarta Sans", system-ui, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.5; }
+    header { background: var(--navy); color: #fff; padding: 20px 20px 24px; }
+    header h1 { margin: 0; font-size: 1.5rem; font-weight: 800; }
+    header p { margin: 4px 0 0; color: var(--blue-200); font-size: .95rem; }
+    main { max-width: 640px; margin: 0 auto; padding: 20px; }
+    .card { background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-bottom: 16px; }
+    .card h2 { margin: 0 0 10px; font-size: 1rem; }
+    .row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--border); font-size: .95rem; }
+    .row:first-of-type { border-top: 0; }
+    .val { font-weight: 600; text-align: right; }
+    .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+    button { font: inherit; font-weight: 600; border: 0; border-radius: 12px; padding: 12px 18px; min-height: 48px; cursor: pointer; background: var(--blue); color: #fff; }
+    button.pink { background: var(--pink); }
+    button:disabled { background: var(--slate); cursor: not-allowed; opacity: .6; }
+    button:focus-visible { outline: 3px solid var(--pink-200); outline-offset: 2px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+    pre { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 12px; overflow: auto; font-size: .85rem; margin: 12px 0 0; white-space: pre-wrap; word-break: break-word; }
+    .offline { display: none; background: #FEF3C7; border: 1px solid var(--warn); border-radius: 12px; padding: 12px; margin-bottom: 16px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Little Steps</h1>
+    <p>Future Pioneers Academy &middot; Uji coba fondasi (bukan aplikasi final)</p>
+  </header>
+  <main>
+    <div class="offline" id="offlineBox">Perlu koneksi internet. Sambungkan perangkat ke internet untuk memakai Little Steps.</div>
+
+    <section class="card">
+      <h2>Status perangkat</h2>
+      <div class="row"><span>Koneksi internet</span><span class="val" id="stOnline">-</span></div>
+      <div class="row"><span>Service worker</span><span class="val" id="stSw">-</span></div>
+      <div class="row"><span>Dibuka sebagai aplikasi terpasang</span><span class="val" id="stStandalone">-</span></div>
+      <div class="row"><span>Alamat halaman</span><span class="val" id="stOrigin">-</span></div>
+    </section>
+
+    <section class="card">
+      <h2>Pasang &amp; uji</h2>
+      <div class="actions">
+        <button id="btnInstall" class="pink" disabled>Pasang ke Home Screen</button>
+        <button id="btnPing">Tes koneksi ke backend</button>
+      </div>
+      <p id="installHint" style="color:var(--slate);font-size:.9rem;margin:10px 0 0"></p>
+      <pre id="out">Hasil tes akan tampil di sini.</pre>
+    </section>
+  </main>
+
+  <script src="config.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const set = (id, text, cls) => { const el = $(id); el.textContent = text; el.className = "val " + (cls || ""); };
+
+    function refreshOnline() {
+      const on = navigator.onLine;
+      set("stOnline", on ? "Terhubung" : "Tidak terhubung", on ? "ok" : "bad");
+      $("offlineBox").style.display = on ? "none" : "block";
+      $("btnPing").disabled = !on;
+    }
+    window.addEventListener("online", refreshOnline);
+    window.addEventListener("offline", refreshOnline);
+    refreshOnline();
+
+    set("stOrigin", location.origin + location.pathname);
+    const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+    set("stStandalone", standalone ? "Ya" : "Belum (masih di browser)", standalone ? "ok" : "warn");
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./service-worker.js")
+        .then(() => navigator.serviceWorker.ready)
+        .then(() => set("stSw", "Aktif", "ok"))
+        .catch((e) => set("stSw", "Gagal: " + e.message, "bad"));
+    } else {
+      set("stSw", "Tidak didukung", "bad");
+    }
+
+    let deferredPrompt = null;
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      $("btnInstall").disabled = false;
+      $("installHint").textContent = "Aplikasi siap dipasang.";
+    });
+    window.addEventListener("appinstalled", () => { $("installHint").textContent = "Terpasang. Buka dari Home Screen."; });
+    $("btnInstall").addEventListener("click", async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      $("btnInstall").disabled = true;
+    });
+    setTimeout(() => {
+      if (!deferredPrompt && !standalone) {
+        $("installHint").textContent = "Tombol pasang belum aktif. Coba menu browser (tiga titik) lalu cari \"Instal aplikasi\" atau \"Tambahkan ke layar utama\".";
+      }
+    }, 4000);
+
+    $("btnPing").addEventListener("click", async () => {
+      const out = $("out");
+      if (!API_URL || API_URL.startsWith("GANTI")) { out.textContent = "API_URL belum diisi di config.js"; return; }
+      out.textContent = "Menghubungi backend...";
+      const t0 = performance.now();
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ action: "ping" })
+        });
+        const json = await res.json();
+        const ms = Math.round(performance.now() - t0);
+        out.textContent = "Berhasil dalam " + ms + " ms\n" + JSON.stringify(json, null, 2);
+      } catch (err) {
+        out.textContent = "Gagal: " + err.message;
+      }
+    });
+  </script>
+</body>
+</html>
