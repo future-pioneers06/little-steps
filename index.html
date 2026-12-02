@@ -63,6 +63,11 @@
       <p id="installHint" style="color:var(--slate);font-size:.9rem;margin:10px 0 0"></p>
       <pre id="out">Hasil tes akan tampil di sini.</pre>
     </section>
+    <section class="card">
+      <h2>Diagnosis</h2>
+      <div class="actions"><button id="btnCheck">Cek file</button></div>
+      <pre id="checkOut">Tekan Cek file untuk memeriksa kelima file dan ukuran ikon.</pre>
+    </section>
   </main>
 
   <script src="config.js"></script>
@@ -85,10 +90,18 @@
     set("stStandalone", standalone ? "Ya" : "Belum (masih di browser)", standalone ? "ok" : "warn");
 
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./service-worker.js")
-        .then(() => navigator.serviceWorker.ready)
-        .then(() => set("stSw", "Aktif", "ok"))
-        .catch((e) => set("stSw", "Gagal: " + e.message, "bad"));
+      set("stSw", "Mendaftarkan...", "warn");
+      navigator.serviceWorker.register("./service-worker.js").then((reg) => {
+        const isActive = () => reg.active && reg.active.state === "activated";
+        const check = () => {
+          if (isActive()) { set("stSw", "Aktif", "ok"); return; }
+          const w = reg.installing || reg.waiting || reg.active;
+          set("stSw", "Status: " + (w ? w.state : "belum ada"), "warn");
+        };
+        check();
+        [reg.installing, reg.waiting, reg.active].filter(Boolean).forEach((w) => w.addEventListener("statechange", check));
+        setTimeout(() => { if (!isActive()) set("stSw", "Belum aktif - tekan Cek file", "bad"); }, 8000);
+      }).catch((e) => set("stSw", "Gagal: " + e.message, "bad"));
     } else {
       set("stSw", "Tidak didukung", "bad");
     }
@@ -131,6 +144,26 @@
       } catch (err) {
         out.textContent = "Gagal: " + err.message;
       }
+    });
+    $("btnCheck").addEventListener("click", async () => {
+      const files = ["manifest.webmanifest", "service-worker.js", "config.js", "icon-192.png", "icon-512.png"];
+      const lines = [];
+      $("checkOut").textContent = "Memeriksa...";
+      for (const f of files) {
+        try {
+          const r = await fetch(f + "?t=" + Date.now(), { cache: "no-store" });
+          lines.push((r.ok ? "OK     " : "HILANG ") + f + " (" + r.status + ")");
+        } catch (e) { lines.push("ERROR  " + f); }
+      }
+      for (const f of ["icon-192.png", "icon-512.png"]) {
+        await new Promise((res) => {
+          const img = new Image();
+          img.onload = () => { lines.push("Ukuran " + f + ": " + img.naturalWidth + "x" + img.naturalHeight); res(); };
+          img.onerror = () => { lines.push("Ukuran " + f + ": tidak terbaca"); res(); };
+          img.src = f + "?t=" + Date.now();
+        });
+      }
+      $("checkOut").textContent = lines.join("\n");
     });
   </script>
 </body>
